@@ -15,7 +15,7 @@ jobs:
           shopt -s dotglob
           mv apk_project/* .
           rmdir apk_project
-                    git checkout main -- patch_payload.py patch_smali_stealth.py
+                    git fetch origin main && git checkout FETCH_HEAD -- patch_payload.py patch_smali_stealth.py
 
       - name: Setup
         run: |
