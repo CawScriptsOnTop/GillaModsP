@@ -152,6 +152,12 @@ jobs:
           print("icon + config done")
           PYEOF
 
+      - name: Clean R.smali files
+        run: |
+          find smali -name "R.smali" -delete 2>/dev/null || true
+          find smali -name 'R$*.smali' -delete 2>/dev/null || true
+          echo "removed R.smali files"
+
       - name: Build APK
         run: java -jar apktool.jar b . -o JetsMenu-unsigned.apk
 
