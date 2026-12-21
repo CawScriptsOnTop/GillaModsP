@@ -1,7 +1,5 @@
-name: Build APK
-on:
-  workflow_dispatch:
-
+name: Build Jet's Menu APK
+on: workflow_dispatch
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -9,22 +7,96 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: CawScriptsOnTop-patch-1
-          fetch-depth: 0
 
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: 17
-
-      - name: Remove extra files
+      - name: Setup
         run: |
-          rm -f apk_project/apktool.jar apk_project/build_apk.sh
-          rm -f JettsGillaMods_project.apk 2>/dev/null || true
+          sudo apt-get update -qq && sudo apt-get install -y -qq zipalign apksigner
+          curl -sL -o apktool.jar https://github.com/iBotPeaches/Apktool/releases/download/v2.10.0/apktool_2.10.0.jar
 
-      - name: Fix apktool.yml
+      - name: Split multi-class smali
         run: |
-          cat > apk_project/apktool.yml << 'AYML'
-          apkFileName: JettsGillaMods.apk
+          python3 -I << 'PYEOF'
+          import os, re
+          d = "smali/com/gilla/launcher"
+          for fn in list(os.listdir(d)):
+              if not fn.endswith(".smali"): continue
+              p = os.path.join(d, fn)
+              with open(p) as f: c = f.read()
+              hits = list(re.finditer(r'^\.class ', c, re.MULTILINE))
+              if len(hits) <= 1: continue
+              print(f"split {fn}: {len(hits)} classes")
+              for i, m in enumerate(hits):
+                  s = m.start()
+                  e = hits[i+1].start() if i+1 < len(hits) else len(c)
+                  chunk = c[s:e].rstrip() + "\n"
+                  cl = chunk.split("\n")[0]
+                  nm = re.search(r'L[^;]+/([^;/]+);', cl)
+                  out = (nm.group(1) + ".smali") if nm else f"{fn[:-6]}_{i}.smali"
+                  with open(os.path.join(d, out), "w") as f: f.write(chunk)
+                  print(f"  {out}")
+              os.remove(p)
+          PYEOF
+
+      - name: Patch branding and colors
+        run: |
+          python3 -I << 'PYEOF'
+          import os, re
+
+          smali = "smali/com/gilla/launcher/MainActivity.smali"
+          with open(smali) as f: c = f.read()
+
+          # --- color patch: gray/black theme ---
+          cm = re.search(r'(\.method static constructor <clinit>\(\)V.*?\.end method)', c, re.DOTALL)
+          if cm:
+              cl = cm.group(1)
+              orig = cl
+              # BG: 10,14,20 -> 18,18,18
+              cl = re.sub(r'const/16 v0, 0xa\s+const/16 v1, 0xe\s+const/16 v2, 0x14',
+                  'const/16 v0, 0x12\n\n    const/16 v1, 0x12\n\n    const/16 v2, 0x12', cl)
+              # PANEL: 20,27,36 -> 30,30,30
+              cl = re.sub(r'const/16 v2, 0x14\s+const/16 v0, 0x1b\s+const/16 v1, 0x24',
+                  'const/16 v2, 0x1e\n\n    const/16 v0, 0x1e\n\n    const/16 v1, 0x1e', cl)
+              # GREEN: 102,255,140 -> 180,180,180
+              cl = re.sub(r'const/16 v1, 0x66\s+const/16 v2, 0xff\s+const/16 v0, 0x8c',
+                  'const/16 v1, 0xb4\n\n    const/16 v2, 0xb4\n\n    const/16 v0, 0xb4', cl)
+              # TEXT: 232,238,245 -> 220,220,220
+              cl = re.sub(r'const/16 v3, 0xe8\s+const/16 v0, 0xee\s+const/16 v1, 0xf5',
+                  'const/16 v3, 0xdc\n\n    const/16 v0, 0xdc\n\n    const/16 v1, 0xdc', cl)
+              # MUTED: 150,165,180 -> 120,120,120
+              cl = re.sub(r'const/16 v3, 0x96\s+const/16 v0, 0xa5\s+const/16 v1, 0xb4',
+                  'const/16 v3, 0x78\n\n    const/16 v0, 0x78\n\n    const/16 v1, 0x78', cl)
+              # AMBER: 255,196,92 -> 200,200,200
+              cl = re.sub(r'const/16 v2, 0xff\s+const/16 v0, 0xc4\s+const/16 v1, 0x5c',
+                  'const/16 v2, 0xc8\n\n    const/16 v0, 0xc8\n\n    const/16 v1, 0xc8', cl)
+              c = c.replace(orig, cl)
+              print("colors patched")
+
+          # --- string replacements ---
+          reps = [
+              ('"Gilla Mod"', '"Jet\'s Menu"'),
+              ('"Root required  \\u2022  Gilla 507154  \\u2022  no PC needed"', '"Jet\'s Menu \\u2022 Root required"'),
+              ('"LAUNCH GILLA MOD"', '"LAUNCH JET\'S MENU"'),
+              ('"Gilla Mod is starting! Put the helper away and wait for GillaOS to log in."', '"Jet\'s Menu is starting!..."'),
+              ('"GillaMod"', '"JetsMenu"'),
+              ('"Root required - allow Gilla Mod in SukiSU"', '"Root required - allow Jet\'s Menu in SukiSU"'),
+              ('"Starting Gilla Mod..."', '"Starting Jet\'s Menu..."'),
+              ('"Requesting root (Gilla Mod / com.gilla.launcher)..."', '"Requesting root..."'),
+          ]
+          for old, new in reps:
+              if old in c:
+                  c = c.replace(old, new)
+                  print(f"  replaced: {old[:40]}...")
+              else:
+                  print(f"  skip: {old[:40]}...")
+
+          with open(smali, "w") as f: f.write(c)
+          print("all patches applied")
+          PYEOF
+
+      - name: Fix apktool.yml and strings
+        run: |
+          cat > apktool.yml << 'YML'
+          apkFileName: JetsMenu.apk
           compressionType: false
           doNotCompress:
           - assets/payload.zip
@@ -42,169 +114,28 @@ jobs:
             - 1
             tag: null
           versionInfo:
-            versionCode: '21'
-            versionName: '2.9'
-          AYML
+            versionCode: '14'
+            versionName: '2.2'
+          YML
 
-      - name: Fix strings.xml
-        run: |
-          cat > apk_project/res/values/strings.xml << 'SXML'
+          mkdir -p res/values
+          cat > res/values/strings.xml << 'XML'
           <?xml version="1.0" encoding="utf-8"?>
           <resources>
-              <string name="app_name">Jett\'s Gilla Mods</string>
+              <string name="app_name">Jet's Menu</string>
           </resources>
-          SXML
-
-      - name: Split and patch smali
-        run: |
-          python3 << 'PYEOF'
-          import os, re
-
-          smali_dir = "apk_project/smali/com/gilla/launcher"
-
-          # === STEP 1: Split multi-class smali files ===
-          originals = {}
-          for fname in os.listdir(smali_dir):
-              if not fname.endswith(".smali"):
-                  continue
-              fpath = os.path.join(smali_dir, fname)
-              with open(fpath, "r") as f:
-                  lines = f.readlines()
-              originals[fname] = lines
-
-          for fname, lines in originals.items():
-              class_lines = [i for i, line in enumerate(lines) if line.startswith(".class ")]
-              if len(class_lines) <= 1:
-                  print(f"  {fname}: 1 class, ok")
-                  continue
-              print(f"  {fname}: {len(class_lines)} classes, splitting...")
-              os.remove(os.path.join(smali_dir, fname))
-              for idx, start in enumerate(class_lines):
-                  end = class_lines[idx + 1] if idx + 1 < len(class_lines) else len(lines)
-                  block = lines[0:end] if idx == 0 else lines[start:end]
-                  class_line = lines[start]
-                  m = re.search(r'(L\S+;)', class_line)
-                  if not m:
-                      continue
-                  class_simple = m.group(1).rstrip(';').split('/')[-1]
-                  out_path = os.path.join(smali_dir, class_simple + ".smali")
-                  with open(out_path, "w") as f:
-                      f.writelines(block)
-                  print(f"    -> {class_simple}.smali ({len(block)} lines)")
-
-          # verify
-          for fname in sorted(os.listdir(smali_dir)):
-              if not fname.endswith(".smali"):
-                  continue
-              with open(os.path.join(smali_dir, fname)) as f:
-                  c = f.read()
-              count = len(re.findall(r'^\.class ', c, re.MULTILINE))
-              if count != 1:
-                  print(f"  ERROR: {fname} has {count} classes!")
-                  exit(1)
-
-          # === STEP 2: Patch MainActivity.smali ===
-          main_path = os.path.join(smali_dir, "MainActivity.smali")
-          with open(main_path, "r") as f:
-              content = f.read()
-
-          # -- Color patches in clinit --
-          clinit_match = re.search(r'(\.method static constructor <clinit>\(\)V.*?\.end method)', content, re.DOTALL)
-          if not clinit_match:
-              print("ERROR: clinit not found")
-              exit(1)
-
-          clinit = clinit_match.group(1)
-          orig_clinit = clinit
-
-          # BG: 10,14,20 -> 18,18,18
-          clinit = re.sub(
-              r'const/16 v0, 0xa\s+const/16 v1, 0xe\s+const/16 v2, 0x14',
-              'const/16 v0, 0x12\n\n    const/16 v1, 0x12\n\n    const/16 v2, 0x12',
-              clinit
-          )
-          # GREEN: 102,255,140 -> 180,180,180
-          clinit = re.sub(
-              r'const/16 v1, 0x66\s+const/16 v2, 0xff\s+const/16 v0, 0x8c',
-              'const/16 v1, 0xb4\n\n    const/16 v2, 0xb4\n\n    const/16 v0, 0xb4',
-              clinit
-          )
-          # PANEL: 20,27,36 -> 30,30,30
-          clinit = re.sub(
-              r'const/16 v2, 0x14\s+const/16 v0, 0x1b\s+const/16 v1, 0x24',
-              'const/16 v2, 0x1e\n\n    const/16 v0, 0x1e\n\n    const/16 v1, 0x1e',
-              clinit
-          )
-          # TEXT: 232,238,245 -> 220,220,220
-          clinit = re.sub(
-              r'const/16 v3, 0xe8\s+const/16 v0, 0xee\s+const/16 v1, 0xf5',
-              'const/16 v3, 0xdc\n\n    const/16 v0, 0xdc\n\n    const/16 v1, 0xdc',
-              clinit
-          )
-          # MUTED: 150,165,180 -> 120,120,120
-          clinit = re.sub(
-              r'const/16 v3, 0x96\s+const/16 v0, 0xa5\s+const/16 v1, 0xb4',
-              'const/16 v3, 0x78\n\n    const/16 v0, 0x78\n\n    const/16 v1, 0x78',
-              clinit
-          )
-          # AMBER: 255,196,92 -> 200,200,200
-          clinit = re.sub(
-              r'const/16 v2, 0xff\s+const/16 v0, 0xc4\s+const/16 v1, 0x5c',
-              'const/16 v2, 0xc8\n\n    const/16 v0, 0xc8\n\n    const/16 v1, 0xc8',
-              clinit
-          )
-          content = content.replace(orig_clinit, clinit)
-          print("colors patched")
-
-          # -- String replacements --
-          replacements = [
-              ('"Gilla Mod"', '"Jett\'s Gilla Mods \\ud83e\\udd2f"'),
-              ('"Root required  \\u2022  Gilla 507154  \\u2022  no PC needed"', '"Gilla MODDED BY JETT \\u2022 Root required"'),
-              ('"LAUNCH GILLA MOD"', '"LAUNCH GILLA MODDED BY JETT"'),
-              ('"Gilla Mod is starting! Put the helper away and wait for GillaOS to log in."',
-               '"Jett\'s Gilla Mods is starting!..."'),
-              ('"GillaMod"', '"JettsGillaMods"'),
-              ('"Root required - allow Gilla Mod in SukiSU"', '"Root required - allow Jett\'s Gilla Mods in SukiSU"'),
-          ]
-          for old, new in replacements:
-              if old in content:
-                  content = content.replace(old, new)
-                  print(f"  replaced: {old[:40]}...")
-              else:
-                  print(f"  NOT FOUND: {old[:40]}...")
-
-          # -- Signature bypass --
-          sig_pattern = re.compile(
-              r'\.method private signatureProblem\(\)Ljava/lang/String;.*?\.end method',
-              re.DOTALL
-          )
-          sig_replacement = """.method private signatureProblem()Ljava/lang/String;
-              .registers 2
-
-              const/4 v0, 0x0
-
-              return-object v0
-          .end method"""
-          if sig_pattern.search(content):
-              content = sig_pattern.sub(sig_replacement, content)
-              print("signatureProblem() bypassed")
-
-          with open(main_path, "w") as f:
-              f.write(content)
-          print("all patches applied")
-          PYEOF
+          XML
 
       - name: Build APK
+        run: java -jar apktool.jar b . -o JetsMenu-unsigned.apk --use-aapt2
+
+      - name: Sign APK
         run: |
-          curl -sL -o apktool.jar https://github.com/iBotPeaches/Apktool/releases/download/v2.10.0/apktool_2.10.0.jar
-          java -jar apktool.jar b apk_project -o unsigned.apk --use-aapt2
-          keytool -genkey -v -keystore ks.jks -alias k -keyalg RSA -keysize 2048 -validity 10000 \
-            -storepass android -keypass android -dname "CN=D"
-          BT=$(find $ANDROID_HOME/build-tools -maxdepth 1 -type d | sort -V | tail -1)
-          $BT/zipalign -f 4 unsigned.apk JettsGillaMods.apk
-          $BT/apksigner sign --ks ks.jks --ks-pass pass:android --ks-key-alias k JettsGillaMods.apk
+          keytool -genkey -v -keystore debug.jks -alias k -keyalg RSA -keysize 2048 -validity 10000 -storepass android -keypass android -dname "CN=D"
+          zipalign -f 4 JetsMenu-unsigned.apk JetsMenu.apk
+          apksigner sign --ks debug.jks --ks-pass pass:android --ks-key-alias k JetsMenu.apk
 
       - uses: actions/upload-artifact@v4
         with:
-          name: JettsGillaMods
-          path: JettsGillaMods.apk
+          name: JetsMenu
+          path: JetsMenu.apk
