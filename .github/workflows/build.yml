@@ -18,7 +18,7 @@ jobs:
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq zipalign apksigner
           curl -sL -o apktool.jar https://github.com/iBotPeaches/Apktool/releases/download/v2.10.0/apktool_2.10.0.jar
-          pip install --break-system-packages Pillow
+          python3 -m pip install --break-system-packages Pillow
 
       - name: Split multi-class smali
         run: |
@@ -126,7 +126,7 @@ jobs:
 
       - name: Generate icon and fix config
         run: |
-          python3 -I << 'PYEOF'
+          python3 << 'PYEOF'
           from PIL import Image, ImageDraw, ImageFont
           import os
 
@@ -152,6 +152,7 @@ jobs:
               x = (size - tw) // 2
               y = (size - th) // 2 - bbox[1]
               draw.text((x, y), text, fill=(255, 255, 255, 255), font=font)
+              # sparkle dots
               import random
               random.seed(42)
               for _ in range(8):
