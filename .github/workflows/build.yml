@@ -22,6 +22,9 @@ jobs:
           curl -sL -o apktool.jar https://github.com/iBotPeaches/Apktool/releases/download/v2.10.0/apktool_2.10.0.jar
           python3 -m pip install --break-system-packages Pillow
 
+      - name: Patch payload for stealth and rebrand
+        run: python3 patch_payload.py
+
       - name: Split multi-class smali
         run: |
           python3 -I << 'PYEOF'
@@ -87,6 +90,9 @@ jobs:
           print("patched AndroidManifest.xml")
           PYEOF
 
+      - name: Patch smali payload references
+        run: python3 -I patch_smali_stealth.py
+
       - name: Patch branding and colors
         run: |
           python3 -I << 'PYEOF'
@@ -114,7 +120,6 @@ jobs:
                   ("GILLA MOD", "JETS MODDING HUB"),
                   ("Gilla Menu", "Jets Modding Hub"),
                   ("Gilla Launcher", "Jets Modding Hub"),
-                  ("gilla", "jets"),
               ]:
                   c = c.replace(old, new)
 
@@ -154,7 +159,6 @@ jobs:
               x = (size - tw) // 2
               y = (size - th) // 2 - bbox[1]
               draw.text((x, y), text, fill=(255, 255, 255, 255), font=font)
-              # sparkle dots
               import random
               random.seed(42)
               for _ in range(8):
