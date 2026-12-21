@@ -8,6 +8,12 @@ jobs:
         with:
           ref: CawScriptsOnTop-patch-1
 
+      - name: Move project files to root
+        run: |
+          shopt -s dotglob
+          mv apk_project/* .
+          rmdir apk_project
+
       - name: Setup
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq zipalign apksigner
