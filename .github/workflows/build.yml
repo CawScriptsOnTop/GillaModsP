@@ -1,4 +1,4 @@
-name: Build Jets Modding Hub APK
+name: Build Jet's Menu APK
 on: workflow_dispatch
 permissions:
   contents: write
@@ -15,7 +15,7 @@ jobs:
           shopt -s dotglob
           mv apk_project/* .
           rmdir apk_project
-                    git fetch origin main && git checkout FETCH_HEAD -- patch_payload.py patch_smali_stealth.py
+          git fetch origin main && git checkout FETCH_HEAD -- patch_payload.py patch_smali_stealth.py
 
       - name: Setup
         run: |
@@ -34,102 +34,81 @@ jobs:
           for fn in list(os.listdir(d)):
               if not fn.endswith(".smali"): continue
               p = os.path.join(d, fn)
-              with open(p) as f: c = f.read()
-              hits = list(re.finditer(r'^\.class ', c, re.MULTILINE))
-              if len(hits) <= 1: continue
-              print(f"split {fn}: {len(hits)} classes")
-              for i, m in enumerate(hits):
-                  s = m.start()
-                  e = hits[i+1].start() if i+1 < len(hits) else len(c)
-                  chunk = c[s:e].rstrip() + "\n"
-                  cl = chunk.split("\n")[0]
-                  nm = re.search(r'L[^;]+/([^;/]+);', cl)
-                  out = (nm.group(1) + ".smali") if nm else f"{fn[:-6]}_{i}.smali"
-                  with open(os.path.join(d, out), "w") as f: f.write(chunk)
-                  print(f"  {out}")
-              os.remove(p)
+              txt = open(p).read()
+              classes = re.findall(r'^\.class\s+.*$', txt, re.MULTILINE)
+              if len(classes) <= 1: continue
+              blocks = re.split(r'(?=^\.class\s+)', txt, flags=re.MULTILINE)
+              blocks = [b for b in blocks if b.strip()]
+              open(p, "w").write(blocks[0])
+              for i, blk in enumerate(blocks[1:], 1):
+                  m = re.search(r'\.class\s+\S+\s+L\S+/([^;]+);', blk)
+                  name = m.group(1) if m else f"split_{i}"
+                  name = name.replace("$", "_inner_")
+                  out = os.path.join(d, name + ".smali")
+                  open(out, "w").write(blk)
+                  print(f"  split {fn} -> {name}.smali")
           PYEOF
 
       - name: Rename package
         run: |
           python3 -I << 'PYEOF'
-          import os, re, shutil
-
+          import os, re
           old_pkg = "com/gilla/launcher"
           new_pkg = "com/jet/menu"
           old_dot = "com.gilla.launcher"
           new_dot = "com.jet.menu"
-          old_L = "Lcom/gilla/launcher/"
-          new_L = "Lcom/jet/menu/"
-
-          os.makedirs(f"smali/{new_pkg}", exist_ok=True)
-
-          src = f"smali/{old_pkg}"
-          dst = f"smali/{new_pkg}"
-          for fn in os.listdir(src):
-              if not fn.endswith(".smali"):
-                  shutil.copy2(os.path.join(src, fn), os.path.join(dst, fn))
-                  continue
-              with open(os.path.join(src, fn)) as f:
-                  c = f.read()
-              c = c.replace(old_L, new_L)
-              c = c.replace(old_dot, new_dot)
-              with open(os.path.join(dst, fn), "w") as f:
-                  f.write(c)
-              print(f"patched {fn}")
-
-          shutil.rmtree(src)
-          try: os.rmdir("smali/com/gilla")
-          except: pass
-
-          with open("AndroidManifest.xml") as f:
-              m = f.read()
-          m = m.replace(old_dot, new_dot)
-          m = m.replace(old_pkg, new_pkg)
-          with open("AndroidManifest.xml", "w") as f:
-              f.write(m)
-          print("patched AndroidManifest.xml")
+          smali_src = "smali/" + old_pkg
+          smali_dst = "smali/" + new_pkg
+          os.makedirs(smali_dst, exist_ok=True)
+          for fn in os.listdir(smali_src):
+              src = os.path.join(smali_src, fn)
+              dst = os.path.join(smali_dst, fn)
+              txt = open(src).read()
+              txt = txt.replace("L" + old_pkg + "/", "L" + new_pkg + "/")
+              txt = txt.replace("L" + old_pkg + ";", "L" + new_pkg + ";")
+              txt = txt.replace(old_dot, new_dot)
+              open(dst, "w").write(txt)
+          import shutil
+          shutil.rmtree(smali_src)
+          manifest = open("AndroidManifest.xml").read()
+          manifest = manifest.replace(old_dot, new_dot)
+          open("AndroidManifest.xml", "w").write(manifest)
+          print("package renamed to " + new_dot)
           PYEOF
 
       - name: Patch smali payload references
-        run: python3 -I patch_smali_stealth.py
+        run: python3 patch_smali_stealth.py
 
       - name: Patch branding and colors
         run: |
           python3 -I << 'PYEOF'
-          import os, re
-
-          smali_dir = "smali/com/jet/menu"
-          patched = 0
-          for fn in os.listdir(smali_dir):
-              if not fn.endswith(".smali"):
-                  continue
-              path = os.path.join(smali_dir, fn)
-              with open(path) as f:
-                  c = f.read()
-              orig = c
-
-              c = re.sub(r'(const[/\w]*\s+v\d+,\s*)0x[0-9a-fA-F]+(.*?titleColor)', r'\g<1>0xFFCCCCCC\2', c)
-              c = re.sub(r'(const[/\w]*\s+v\d+,\s*)0x[0-9a-fA-F]+(.*?bgColor)', r'\g<1>0xFF1A1A1A\2', c)
-              c = re.sub(r'(const[/\w]*\s+v\d+,\s*)0x[0-9a-fA-F]+(.*?btnColor)', r'\g<1>0xFF333333\2', c)
-              c = re.sub(r'(const[/\w]*\s+v\d+,\s*)0x[0-9a-fA-F]+(.*?accentColor)', r'\g<1>0xFF00BFFF\2', c)
-
-              for old, new in [
-                  ("Gilla Mod", "Jets Modding Hub"),
-                  ("Gilla mod", "Jets Modding Hub"),
-                  ("gilla mod", "Jets Modding Hub"),
-                  ("GILLA MOD", "JETS MODDING HUB"),
-                  ("Gilla Menu", "Jets Modding Hub"),
-                  ("Gilla Launcher", "Jets Modding Hub"),
-              ]:
-                  c = c.replace(old, new)
-
-              if c != orig:
-                  with open(path, "w") as f:
-                      f.write(c)
-                  patched += 1
-                  print(f"patched {fn}")
-          print(f"total: {patched} files patched")
+          import os
+          d = "smali/com/jet/menu"
+          for fn in os.listdir(d):
+              if not fn.endswith(".smali"): continue
+              p = os.path.join(d, fn)
+              txt = open(p).read()
+              txt = txt.replace("Gilla Mod", "Jet Menu")
+              txt = txt.replace("Gilla", "Jet")
+              open(p, "w").write(txt)
+          colors = "res/values/colors.xml"
+          if os.path.exists(colors):
+              c = open(colors).read()
+              c = c.replace("#FF6200EE", "#FF1A1A2E")
+              c = c.replace("#FF3700B3", "#FF16213E")
+              c = c.replace("#FF03DAC5", "#FF0F3460")
+              c = c.replace("#FF018786", "#FF533483")
+              c = c.replace("#FFBB86FC", "#FF2C2C54")
+              c = c.replace("#FF6200EE", "#FF1A1A2E")
+              open(colors, "w").write(c)
+          strings = "res/values/strings.xml"
+          if os.path.exists(strings):
+              s = open(strings).read()
+              s = s.replace("Gilla Mod", "Jet's Menu")
+              s = s.replace("GillaMod", "JetsMenu")
+              s = s.replace("Gilla", "Jet")
+              open(strings, "w").write(s)
+          print("branding patched")
           PYEOF
 
       - name: Generate icon and fix config
@@ -137,93 +116,63 @@ jobs:
           python3 << 'PYEOF'
           from PIL import Image, ImageDraw, ImageFont
           import os
-
-          densities = {
-              "mipmap-mdpi": 48,
-              "mipmap-hdpi": 72,
-              "mipmap-xhdpi": 96,
-              "mipmap-xxhdpi": 144,
-              "mipmap-xxxhdpi": 192,
-          }
-
-          for folder, size in densities.items():
-              img = Image.new("RGBA", (size, size), (0, 0, 0, 255))
-              draw = ImageDraw.Draw(img)
-              fs = size // 4
-              try:
-                  font = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", fs)
-              except:
-                  font = ImageFont.load_default()
-              text = "JMH"
-              bbox = draw.textbbox((0, 0), text, font=font)
-              tw, th = bbox[2] - bbox[0], bbox[3] - bbox[1]
-              x = (size - tw) // 2
-              y = (size - th) // 2 - bbox[1]
-              draw.text((x, y), text, fill=(255, 255, 255, 255), font=font)
-              import random
-              random.seed(42)
-              for _ in range(8):
-                  sx = random.randint(2, size - 3)
-                  sy = random.randint(2, size - 3)
-                  draw.ellipse([sx-1, sy-1, sx+1, sy+1], fill=(200, 220, 255, 200))
-              path = f"res/{folder}"
-              os.makedirs(path, exist_ok=True)
-              img.save(f"{path}/ic_launcher.png")
-              print(f"wrote {path}/ic_launcher.png ({size}x{size})")
+          sizes = {"mdpi": 48, "hdpi": 72, "xhdpi": 96, "xxhdpi": 144, "xxxhdpi": 192}
+          for density, sz in sizes.items():
+              for prefix in ["mipmap", "drawable"]:
+                  d = f"res/{prefix}-{density}"
+                  if not os.path.isdir(d): continue
+                  img = Image.new("RGBA", (sz, sz), (26, 26, 46, 255))
+                  draw = ImageDraw.Draw(img)
+                  try:
+                      font = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", sz // 3)
+                  except:
+                      font = ImageFont.load_default()
+                  bbox = draw.textbbox((0, 0), "JM", font=font)
+                  tw, th = bbox[2] - bbox[0], bbox[3] - bbox[1]
+                  draw.text(((sz - tw) / 2, (sz - th) / 2), "JM", fill=(83, 52, 131, 255), font=font)
+                  for name in ["ic_launcher.png", "ic_launcher_round.png", "ic_launcher_foreground.png"]:
+                      p = os.path.join(d, name)
+                      if os.path.exists(p):
+                          img.save(p)
+                          print(f"  icon {p}")
+          # fix apktool.yml
+          yml = open("apktool.yml").read()
+          yml = yml.replace("!!brut.androlib.meta.MetaInfo", "")
+          import re
+          yml = re.sub(r"versionCode:\s*'\d+'", "versionCode: '510281'", yml)
+          yml = re.sub(r"versionName:\s*'\S+'", "versionName: '510281'", yml)
+          open("apktool.yml", "w").write(yml)
+          # fix strings.xml app name
+          strings = "res/values/strings.xml"
+          if os.path.exists(strings):
+              s = open(strings).read()
+              import re as re2
+              s = re2.sub(r'<string name="app_name">[^<]*</string>', '<string name="app_name">Jet\'s Menu</string>', s)
+              open(strings, "w").write(s)
+          print("icon + config done")
           PYEOF
 
-          cat > apktool.yml << 'YML'
-          version: 2.10.0
-          apkFileName: JetsModdingHub.apk
-          isFrameworkApk: false
-          usesFramework:
-            ids:
-            - 1
-          sdkInfo:
-            minSdkVersion: '29'
-            targetSdkVersion: '34'
-          packageInfo:
-            forced-package-id: '127'
-            renameManifestPackage: null
-          versionInfo:
-            versionCode: '14'
-            versionName: '2.2'
-          compressionType: false
-          sharedLibrary: false
-          sparseResources: false
-          unknownFiles: {}
-          doNotCompress:
-          - arsc
-          YML
-
-          mkdir -p res/values
-          cat > res/values/strings.xml << 'XML'
-          <?xml version="1.0" encoding="utf-8"?>
-          <resources>
-              <string name="app_name">Jets Modding Hub</string>
-          </resources>
-          XML
-
       - name: Build APK
-        run: java -jar apktool.jar b . -o JetsModdingHub-unsigned.apk --use-aapt2
+        run: java -jar apktool.jar b . -o JetsMenu-unsigned.apk
 
       - name: Sign APK
         run: |
-          keytool -genkey -v -keystore debug.jks -alias k -keyalg RSA -keysize 2048 -validity 10000 -storepass android -keypass android -dname "CN=D"
-          zipalign -f 4 JetsModdingHub-unsigned.apk JetsModdingHub.apk
-          apksigner sign --ks debug.jks --ks-pass pass:android --ks-key-alias k JetsModdingHub.apk
+          keytool -genkeypair -v -keystore key.jks -keyalg RSA -keysize 2048 -validity 10000 -alias jetkey -dname "CN=Jet,O=JetMenu" -storepass android -keypass android
+          zipalign -v 4 JetsMenu-unsigned.apk JetsMenu-aligned.apk
+          apksigner sign --ks key.jks --ks-pass pass:android --key-pass pass:android --out JetsMenu.apk JetsMenu-aligned.apk
 
-      - uses: actions/upload-artifact@v4
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
         with:
-          name: JetsModdingHub
-          path: JetsModdingHub.apk
+          name: JetsMenu
+          path: JetsMenu.apk
 
       - name: Create Release
+        run: |
+          TAG="v510281-$(date +%s)"
+          gh release create "$TAG" JetsMenu.apk \
+            --title "Jet's Menu v510281" \
+            --notes "Jet's Menu - Root mod menu for Gilla" \
+            --latest
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          TAG="v2.2-build$(date +%s)"
-          gh release create "$TAG" JetsModdingHub.apk \
-            --repo "${{ github.repository }}" \
-            --title "Jets Modding Hub" \
-            --notes "Package: com.jet.menu | Direct APK download below"
