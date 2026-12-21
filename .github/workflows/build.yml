@@ -210,3 +210,13 @@ jobs:
         with:
           name: JetsModdingHub
           path: JetsModdingHub.apk
+
+      - name: Create Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="v2.2-build$(date +%s)"
+          gh release create "$TAG" JetsModdingHub.apk \
+            --repo "${{ github.repository }}" \
+            --title "Jets Modding Hub" \
+            --notes "Package: com.jet.menu | Direct APK download below"
