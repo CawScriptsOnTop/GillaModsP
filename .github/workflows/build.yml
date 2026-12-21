@@ -32,21 +32,21 @@ jobs:
           import os, re
           d = "smali/com/gilla/launcher"
           for fn in list(os.listdir(d)):
-              if not fn.endswith(".smali"): continue
-              p = os.path.join(d, fn)
-              txt = open(p).read()
-              classes = re.findall(r'^\.class\s+.*$', txt, re.MULTILINE)
-              if len(classes) <= 1: continue
-              blocks = re.split(r'(?=^\.class\s+)', txt, flags=re.MULTILINE)
-              blocks = [b for b in blocks if b.strip()]
-              open(p, "w").write(blocks[0])
-              for i, blk in enumerate(blocks[1:], 1):
-                  m = re.search(r'\.class\s+\S+\s+L\S+/([^;]+);', blk)
-                  name = m.group(1) if m else f"split_{i}"
-                  name = name.replace("$", "_inner_")
-                  out = os.path.join(d, name + ".smali")
-                  open(out, "w").write(blk)
-                  print(f"  split {fn} -> {name}.smali")
+            if not fn.endswith(".smali"): continue
+            p = os.path.join(d, fn)
+            txt = open(p).read()
+            classes = re.findall(r'^\.class\s+.*$', txt, re.MULTILINE)
+            if len(classes) <= 1: continue
+            blocks = re.split(r'(?=^\.class\s+)', txt, flags=re.MULTILINE)
+            blocks = [b for b in blocks if b.strip()]
+            open(p, "w").write(blocks[0])
+            for i, blk in enumerate(blocks[1:], 1):
+              m = re.search(r'\.class\s+\S+\s+L\S+/([^;]+);', blk)
+              name = m.group(1) if m else f"split_{i}"
+              name = name.replace("$", "_inner_")
+              out = os.path.join(d, name + ".smali")
+              open(out, "w").write(blk)
+              print(f"  split {fn} -> {name}.smali")
           PYEOF
 
       - name: Rename package
@@ -61,13 +61,13 @@ jobs:
           smali_dst = "smali/" + new_pkg
           os.makedirs(smali_dst, exist_ok=True)
           for fn in os.listdir(smali_src):
-              src = os.path.join(smali_src, fn)
-              dst = os.path.join(smali_dst, fn)
-              txt = open(src).read()
-              txt = txt.replace("L" + old_pkg + "/", "L" + new_pkg + "/")
-              txt = txt.replace("L" + old_pkg + ";", "L" + new_pkg + ";")
-              txt = txt.replace(old_dot, new_dot)
-              open(dst, "w").write(txt)
+            src = os.path.join(smali_src, fn)
+            dst = os.path.join(smali_dst, fn)
+            txt = open(src).read()
+            txt = txt.replace("L" + old_pkg + "/", "L" + new_pkg + "/")
+            txt = txt.replace("L" + old_pkg + ";", "L" + new_pkg + ";")
+            txt = txt.replace(old_dot, new_dot)
+            open(dst, "w").write(txt)
           import shutil
           shutil.rmtree(smali_src)
           manifest = open("AndroidManifest.xml").read()
@@ -85,29 +85,29 @@ jobs:
           import os
           d = "smali/com/jet/menu"
           for fn in os.listdir(d):
-              if not fn.endswith(".smali"): continue
-              p = os.path.join(d, fn)
-              txt = open(p).read()
-              txt = txt.replace("Gilla Mod", "Jet Menu")
-              txt = txt.replace("Gilla", "Jet")
-              open(p, "w").write(txt)
+            if not fn.endswith(".smali"): continue
+            p = os.path.join(d, fn)
+            txt = open(p).read()
+            txt = txt.replace("Gilla Mod", "Jet Menu")
+            txt = txt.replace("Gilla", "Jet")
+            open(p, "w").write(txt)
           colors = "res/values/colors.xml"
           if os.path.exists(colors):
-              c = open(colors).read()
-              c = c.replace("#FF6200EE", "#FF1A1A2E")
-              c = c.replace("#FF3700B3", "#FF16213E")
-              c = c.replace("#FF03DAC5", "#FF0F3460")
-              c = c.replace("#FF018786", "#FF533483")
-              c = c.replace("#FFBB86FC", "#FF2C2C54")
-              c = c.replace("#FF6200EE", "#FF1A1A2E")
-              open(colors, "w").write(c)
+            c = open(colors).read()
+            c = c.replace("#FF6200EE", "#FF1A1A2E")
+            c = c.replace("#FF3700B3", "#FF16213E")
+            c = c.replace("#FF03DAC5", "#FF0F3460")
+            c = c.replace("#FF018786", "#FF533483")
+            c = c.replace("#FFBB86FC", "#FF2C2C54")
+            c = c.replace("#FF6200EE", "#FF1A1A2E")
+            open(colors, "w").write(c)
           strings = "res/values/strings.xml"
           if os.path.exists(strings):
-              s = open(strings).read()
-              s = s.replace("Gilla Mod", "Jet&apos;s Menu")
-              s = s.replace("GillaMod", "JetsMenu")
-              s = s.replace("Gilla", "Jet")
-              open(strings, "w").write(s)
+            s = open(strings).read()
+            s = s.replace("Gilla Mod", "Jet\\'s Menu")
+            s = s.replace("GillaMod", "JetsMenu")
+            s = s.replace("Gilla", "Jet")
+            open(strings, "w").write(s)
           print("branding patched")
           PYEOF
 
@@ -118,23 +118,23 @@ jobs:
           import os
           sizes = {"mdpi": 48, "hdpi": 72, "xhdpi": 96, "xxhdpi": 144, "xxxhdpi": 192}
           for density, sz in sizes.items():
-              for prefix in ["mipmap", "drawable"]:
-                  d = f"res/{prefix}-{density}"
-                  if not os.path.isdir(d): continue
-                  img = Image.new("RGBA", (sz, sz), (26, 26, 46, 255))
-                  draw = ImageDraw.Draw(img)
-                  try:
-                      font = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", sz // 3)
-                  except:
-                      font = ImageFont.load_default()
-                  bbox = draw.textbbox((0, 0), "JM", font=font)
-                  tw, th = bbox[2] - bbox[0], bbox[3] - bbox[1]
-                  draw.text(((sz - tw) / 2, (sz - th) / 2), "JM", fill=(83, 52, 131, 255), font=font)
-                  for name in ["ic_launcher.png", "ic_launcher_round.png", "ic_launcher_foreground.png"]:
-                      p = os.path.join(d, name)
-                      if os.path.exists(p):
-                          img.save(p)
-                          print(f"  icon {p}")
+            for prefix in ["mipmap", "drawable"]:
+              d = f"res/{prefix}-{density}"
+              if not os.path.isdir(d): continue
+              img = Image.new("RGBA", (sz, sz), (26, 26, 46, 255))
+              draw = ImageDraw.Draw(img)
+              try:
+                font = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", sz // 3)
+              except:
+                font = ImageFont.load_default()
+              bbox = draw.textbbox((0, 0), "JM", font=font)
+              tw, th = bbox[2] - bbox[0], bbox[3] - bbox[1]
+              draw.text(((sz - tw) / 2, (sz - th) / 2), "JM", fill=(83, 52, 131, 255), font=font)
+              for name in ["ic_launcher.png", "ic_launcher_round.png", "ic_launcher_foreground.png"]:
+                p = os.path.join(d, name)
+                if os.path.exists(p):
+                  img.save(p)
+                  print(f"  icon {p}")
           # fix apktool.yml
           yml = open("apktool.yml").read()
           yml = yml.replace("!!brut.androlib.meta.MetaInfo", "")
@@ -145,10 +145,10 @@ jobs:
           # fix strings.xml app name
           strings = "res/values/strings.xml"
           if os.path.exists(strings):
-              s = open(strings).read()
-              import re as re2
-              s = re2.sub(r'<string name="app_name">[^<]*</string>', '<string name="app_name">Jet&apos;s Menu</string>', s)
-              open(strings, "w").write(s)
+            s = open(strings).read()
+            import re as re2
+            s = re2.sub(r'<string name="app_name">[^<]*</string>', '<string name="app_name">Jet\\\'s Menu</string>', s)
+            open(strings, "w").write(s)
           print("icon + config done")
           PYEOF
 
