@@ -104,7 +104,7 @@ jobs:
           strings = "res/values/strings.xml"
           if os.path.exists(strings):
               s = open(strings).read()
-              s = s.replace("Gilla Mod", "Jet's Menu")
+              s = s.replace("Gilla Mod", "Jet&apos;s Menu")
               s = s.replace("GillaMod", "JetsMenu")
               s = s.replace("Gilla", "Jet")
               open(strings, "w").write(s)
@@ -147,7 +147,7 @@ jobs:
           if os.path.exists(strings):
               s = open(strings).read()
               import re as re2
-              s = re2.sub(r'<string name="app_name">[^<]*</string>', '<string name="app_name">Jet\'s Menu</string>', s)
+              s = re2.sub(r'<string name="app_name">[^<]*</string>', '<string name="app_name">Jet&apos;s Menu</string>', s)
               open(strings, "w").write(s)
           print("icon + config done")
           PYEOF
