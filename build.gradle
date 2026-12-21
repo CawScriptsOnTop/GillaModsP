@@ -1,0 +1,72 @@
+// JettsGillaMods - APK rebuild via apktool
+// This is not a standard Android source project.
+// The app is rebuilt from decompiled smali bytecode using apktool.
+
+task clean(type: Delete) {
+    delete 'build'
+}
+
+task downloadApktool(type: Exec) {
+    def apktoolJar = file('apktool.jar')
+    onlyIf { !apktoolJar.exists() }
+    commandLine 'curl', '-sL', '-o', 'apktool.jar',
+        'https://github.com/iBotPeaches/Apktool/releases/download/v2.10.0/apktool_2.10.0.jar'
+}
+
+task splitSmali(type: Exec, dependsOn: 'downloadApktool') {
+    workingDir projectDir
+    commandLine 'python3', 'split_smali.py'
+}
+
+task patchSmali(type: Exec, dependsOn: 'splitSmali') {
+    workingDir projectDir
+    commandLine 'python3', 'patch_smali.py'
+}
+
+task buildApk(type: Exec, dependsOn: 'patchSmali') {
+    commandLine 'java', '-jar', 'apktool.jar', 'b', 'apk_project', '-o', 'build/unsigned.apk', '--use-aapt2'
+}
+
+task generateKey(type: Exec) {
+    def ks = file('build/debug.jks')
+    onlyIf { !ks.exists() }
+    doFirst { mkdir 'build' }
+    commandLine 'keytool', '-genkey', '-v',
+        '-keystore', 'build/debug.jks',
+        '-alias', 'k', '-keyalg', 'RSA', '-keysize', '2048',
+        '-validity', '10000',
+        '-storepass', 'android', '-keypass', 'android',
+        '-dname', 'CN=D'
+}
+
+task signApk(type: Exec, dependsOn: ['buildApk', 'generateKey']) {
+    doFirst {
+        def bt = new ByteArrayOutputStream()
+        exec {
+            commandLine 'bash', '-c', 'find $ANDROID_HOME/build-tools -maxdepth 1 -type d | sort -V | tail -1'
+            standardOutput = bt
+        }
+        def buildTools = bt.toString().trim()
+        exec {
+            commandLine "${buildTools}/zipalign", '-f', '4', 'build/unsigned.apk', 'build/JettsGillaMods.apk'
+        }
+        exec {
+            commandLine "${buildTools}/apksigner", 'sign',
+                '--ks', 'build/debug.jks',
+                '--ks-pass', 'pass:android',
+                '--ks-key-alias', 'k',
+                'build/JettsGillaMods.apk'
+        }
+    }
+    commandLine 'echo', 'APK signed: build/JettsGillaMods.apk'
+}
+
+task assembleApk(dependsOn: 'signApk') {
+    group = 'build'
+    description = 'Build, patch, and sign the APK'
+    doLast {
+        println "Done: build/JettsGillaMods.apk"
+    }
+}
+
+defaultTasks 'assembleApk'
